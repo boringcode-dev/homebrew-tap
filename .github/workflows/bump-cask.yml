@@ -1,0 +1,76 @@
+name: Bump cask
+
+on:
+  repository_dispatch:
+    types: [boring-signal-release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bump-cask
+  cancel-in-progress: true
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_REPO: boringcode-dev/boring-signal-desktop
+        run: |
+          release=$(gh api "repos/$APP_REPO/releases/latest")
+          version=$(jq -r '.tag_name' <<<"$release" | sed 's/^v//')
+          asset=$(jq -r '.assets[].name' <<<"$release" | grep -E '^boring-signal_.+_aarch64\.dmg$' | head -n1 || true)
+          if [ -z "$version" ] || [ -z "$asset" ]; then
+            echo "Could not find the latest macOS release asset" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Download DMG
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_REPO: boringcode-dev/boring-signal-desktop
+          VERSION: ${{ steps.release.outputs.version }}
+          ASSET: ${{ steps.release.outputs.asset }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download "v$VERSION" --repo "$APP_REPO" --pattern "$ASSET" --dir "$RUNNER_TEMP/release"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/release/$ASSET" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      - name: Update cask
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.download.outputs.sha256 }}
+          CASK_PATH: Casks/boring-signal-desktop.rb
+        run: |
+          ruby - <<'RUBY'
+          path = ENV.fetch("CASK_PATH")
+          contents = File.read(path)
+          version_pattern = /version "[^"]+"/
+          sha_pattern = /sha256 "[0-9a-f]{64}"/
+          abort "version stanza not found" unless contents.match?(version_pattern)
+          abort "sha256 stanza not found" unless contents.match?(sha_pattern)
+          contents = contents.sub(version_pattern, %(version "#{ENV.fetch("VERSION")}"))
+          contents = contents.sub(sha_pattern, %(sha256 "#{ENV.fetch("SHA256")}"))
+          File.write(path, contents)
+          RUBY
+
+          if git diff --quiet -- "$CASK_PATH"; then
+            echo "Cask already up to date"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$CASK_PATH"
+          git commit -m "chore: bump boring-signal-desktop to $VERSION"
+          git push
