@@ -1,6 +1,6 @@
 cask "boring-signal-desktop" do
-  version "0.2.0"
-  sha256 "e57e483bd06fb9354a137489cb97351af928e777576df56ec7d091668e07bed6"
+  version "0.3.0"
+  sha256 "1248c64a839b5cb8069115fb5009e22e1b487928b9ff4406d0ddb09059273909"
 
   url "https://github.com/boringcode-dev/boring-signal-desktop/releases/download/v#{version}/boring-signal_#{version}_aarch64.dmg"
   name "signal."
