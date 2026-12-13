@@ -1,0 +1,89 @@
+name: Bump rscode cask
+
+on:
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bump-rscode-cask
+  cancel-in-progress: true
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_REPO: rokartur/rscode
+        run: |
+          release=$(gh api "repos/$APP_REPO/releases/latest")
+          version=$(jq -r '.tag_name' <<<"$release" | sed 's/^v//')
+          asset=$(jq -r '.assets[].name' <<<"$release" | grep -E '^RSCode-.+-darwin-arm64\.zip$' | head -n1 || true)
+          if [ -z "$version" ] || [ -z "$asset" ]; then
+            echo "Could not find the latest macOS arm64 release asset" >&2
+            exit 1
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Unexpected release version: $version" >&2
+            exit 1
+          fi
+          if [ "$asset" != "RSCode-${version}-darwin-arm64.zip" ]; then
+            echo "Unexpected release asset: $asset" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Download asset
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_REPO: rokartur/rscode
+          VERSION: ${{ steps.release.outputs.version }}
+          ASSET: ${{ steps.release.outputs.asset }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download "v$VERSION" --repo "$APP_REPO" --pattern "$ASSET" --dir "$RUNNER_TEMP/release"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/release/$ASSET" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      - name: Update cask
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.download.outputs.sha256 }}
+          CASK_PATH: Casks/rscode.rb
+        run: |
+          ruby - <<'RUBY'
+          path = ENV.fetch("CASK_PATH")
+          version = ENV.fetch("VERSION")
+          sha256 = ENV.fetch("SHA256")
+          abort "invalid version" unless version.match?(/\A[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?\z/)
+          abort "invalid sha256" unless sha256.match?(/\A[0-9a-f]{64}\z/)
+          contents = File.read(path)
+          version_pattern = /version "[^"]+"/
+          sha_pattern = /sha256 "[0-9a-f]{64}"/
+          abort "version stanza not found" unless contents.match?(version_pattern)
+          abort "sha256 stanza not found" unless contents.match?(sha_pattern)
+          contents = contents.sub(version_pattern, %(version "#{version}"))
+          contents = contents.sub(sha_pattern, %(sha256 "#{sha256}"))
+          File.write(path, contents)
+          RUBY
+
+          if git diff --quiet -- "$CASK_PATH"; then
+            echo "Cask already up to date"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$CASK_PATH"
+          commit_message="chore: bump rscode to $VERSION"
+          git commit -m "$commit_message"
+          git push

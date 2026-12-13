@@ -1,7 +1,8 @@
 # boringcode-dev homebrew-tap
 
-Homebrew cask for [signal. desktop](https://signal.boringcode.dev/), a tiny
-menu-bar reader for engineering and research signals.
+Homebrew casks for [signal. desktop](https://signal.boringcode.dev/), a tiny
+menu-bar reader for engineering and research signals, and
+[RSCode](https://rscode.app/), Visual Studio Code rebuilt in Rust.
 
 ## Install
 
@@ -49,6 +50,28 @@ System Settings → Privacy & Security, or run:
 xattr -dr com.apple.quarantine "/Applications/boring-signal.app"
 ```
 
+## RSCode
+
+RSCode installs as `/Applications/RSCode.app` on Apple Silicon running macOS 13
+(Ventura) or newer:
+
+```bash
+brew install --cask boringcode-dev/tap/rscode
+```
+
+The app updates itself; `brew upgrade` upgrades the cask with `--greedy`:
+
+```bash
+brew upgrade --cask --greedy rscode
+```
+
+Uninstall with `brew uninstall --cask rscode`. To remove its `~/.rscode` data
+and caches as well:
+
+```bash
+brew uninstall --zap --cask rscode
+```
+
 ## Maintainers
 
 The cask pins the arm64 DMG from the
@@ -66,6 +89,14 @@ The desktop repository must have a repository secret named
 repository with **Contents: Read and write**. If the workflow cannot push,
 set Settings → Actions → General → Workflow permissions to
 **Read and write permissions**.
+
+The `rscode` cask pins the arm64 zip from the
+[RSCode releases](https://github.com/rokartur/rscode/releases). Because the
+upstream repository is not this one, the **Bump rscode cask** workflow runs on
+a daily schedule and can be started manually from Actions → **Bump rscode
+cask** → **Run workflow**. It resolves the latest release, verifies the asset
+name and version shape, downloads the zip, updates `version` and `sha256`, and
+commits the cask with this repository's `GITHUB_TOKEN`.
 
 ## License
 
