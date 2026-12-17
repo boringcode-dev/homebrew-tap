@@ -1,6 +1,6 @@
 cask "rscode" do
-  version "1.151.0.1"
-  sha256 "0798c3893e60a6874e09adb0feed65b506fa84f4466dbf55c7fba49f950821ce"
+  version "1.151.0.3"
+  sha256 "330f4b5f87783bfe45c67f1d2613dea91facc72f18aa24d4611ddfffb3323184"
 
   url "https://github.com/rokartur/rscode/releases/download/v#{version}/RSCode-#{version}-darwin-arm64.zip"
   name "RSCode"
